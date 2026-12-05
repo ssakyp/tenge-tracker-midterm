@@ -33,3 +33,5 @@ build/
 .vscode/
 /postman/postman
 /postman/.postman
+.env
+.DS_Store

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { api } from '../api/client';
+import { catalogService } from '../api/catalogService';
 import { useApi } from '../api/useApi';
 import { useAuth } from '../auth/AuthContext';
 import ErrorMessage from '../components/ErrorMessage';
@@ -11,8 +11,8 @@ export default function HomePage() {
   const { isAuthenticated, user } = useAuth();
   const { data, loading, error, reload } = useApi(async (signal) => {
     const [categories, tags] = await Promise.all([
-      api.get('/categories', { auth: false, signal }),
-      api.get('/tags', { auth: false, signal }),
+      catalogService.listCategories({ auth: false, signal }),
+      catalogService.listTags({ auth: false, signal }),
     ]);
     return { categories, tags };
   });

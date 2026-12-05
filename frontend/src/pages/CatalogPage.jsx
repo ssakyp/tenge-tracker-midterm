@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api/client';
+import { catalogService } from '../api/catalogService';
 import { useApi } from '../api/useApi';
 import { useAuth } from '../auth/AuthContext';
 import ErrorMessage from '../components/ErrorMessage';
@@ -15,8 +15,8 @@ export default function CatalogPage() {
   const { isAuthenticated } = useAuth();
   const { data, loading, error, reload } = useApi(async (signal) => {
     const [categories, tags] = await Promise.all([
-      api.get('/categories', { signal }),
-      api.get('/tags', { signal }),
+      catalogService.listCategories({ signal }),
+      catalogService.listTags({ signal }),
     ]);
     return { categories, tags };
   });
@@ -70,7 +70,7 @@ function CategoriesPanel({ categories, canEdit, onChanged }) {
   const create = (e) => {
     e.preventDefault();
     run(async () => {
-      await api.post('/categories', { name: form.name.trim(), type: form.type });
+      await catalogService.createCategory({ name: form.name.trim(), type: form.type });
       setForm({ name: '', type: form.type });
     });
   };
@@ -78,14 +78,14 @@ function CategoriesPanel({ categories, canEdit, onChanged }) {
   const saveEdit = (e) => {
     e.preventDefault();
     run(async () => {
-      await api.patch(`/categories/${editing.id}`, { name: editing.name.trim() });
+      await catalogService.patchCategory(editing.id, { name: editing.name.trim() });
       setEditing(null);
     });
   };
 
   const remove = (category) => {
     if (!window.confirm(`Delete category "${category.name}"?`)) return;
-    run(() => api.del(`/categories/${category.id}`));
+    run(() => catalogService.deleteCategory(category.id));
   };
 
   return (
@@ -152,7 +152,7 @@ function TagsPanel({ tags, canEdit, onChanged }) {
   const create = (e) => {
     e.preventDefault();
     run(async () => {
-      await api.post('/tags', { name: form.name.trim(), color: form.color });
+      await catalogService.createTag({ name: form.name.trim(), color: form.color });
       setForm({ ...form, name: '' });
     });
   };
@@ -160,14 +160,14 @@ function TagsPanel({ tags, canEdit, onChanged }) {
   const saveEdit = (e) => {
     e.preventDefault();
     run(async () => {
-      await api.patch(`/tags/${editing.id}`, { name: editing.name.trim(), color: editing.color });
+      await catalogService.patchTag(editing.id, { name: editing.name.trim(), color: editing.color });
       setEditing(null);
     });
   };
 
   const remove = (tag) => {
     if (!window.confirm(`Delete tag #${tag.name}? It will be removed from all transactions.`)) return;
-    run(() => api.del(`/tags/${tag.id}`));
+    run(() => catalogService.deleteTag(tag.id));
   };
 
   return (

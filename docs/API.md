@@ -9,15 +9,15 @@ Interactive docs: Swagger UI `http://localhost:3000/swagger-ui/index.html` (clic
 2. Send it on every protected request: `Authorization: Bearer <accessToken>`.
 
 ```json
-// POST /api/auth/login   {"username":"demo","password":"password123"}
+// POST /api/auth/signup or POST /api/auth/login -> AuthResponse
 {
-  "accessToken": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIiwidXNlcm5hbWUiOiJkZW1vIiwidmVyIjowLCJpYXQiOjE3NjM4ODQwMDAsImV4cCI6MTc2Mzg4NzYwMH0.…",
+  "accessToken": "<jwt-token>",
   "tokenType": "Bearer",
   "expiresIn": 3600,
   "user": {
-    "id": 1, "username": "demo", "createdAt": "2026-09-24T12:00:00",
-    "profile": {"fullName": "Demo User", "email": "demo@tengetracker.kz", "preferredCurrency": "KZT", "bio": "…"},
-    "accountsCount": 5, "transactionsCount": 18
+    "id": 1, "username": "alice", "createdAt": "2026-09-24T12:00:00",
+    "profile": {"fullName": "Alice", "email": "alice@example.com", "preferredCurrency": "KZT", "bio": "…"},
+    "accountsCount": 0, "transactionsCount": 0
   }
 }
 ```
@@ -72,7 +72,7 @@ User 1──< Budget >──1 Category 1──< Transaction
 | PATCH | `/api/accounts/{id}` | 🔒 | `{name?, currency?}` | 200 |
 | DELETE | `/api/accounts/{id}` | 🔒 | — | 204 (409 if it has transactions) |
 | GET | `/api/accounts/{id}/transactions` | 🔒 | — | 200 |
-| GET | `/api/transactions?startDate=&endDate=&type=` | 🔒 | — | 200 (filters optional) |
+| GET | `/api/transactions?startDate=&endDate=&type=&tagId=&search=&sortBy=&sortDir=&page=&size=` | 🔒 | — | 200 `PagedResponse` (`content`, `page`, `size`, `totalElements`, `totalPages`, `first`, `last`) |
 | GET | `/api/transactions/{id}` | 🔒 | — | 200 |
 | POST | `/api/transactions` | 🔒 | see below | 201 |
 | PUT | `/api/transactions/{id}` | 🔒 | full body | 200 |
