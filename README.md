@@ -19,9 +19,7 @@ cp .env.example .env          # optional: docker-compose.yaml has working defaul
 docker compose up --build
 ```
 
-Wait until the backend log shows `Started TengeTrackerApplication`, then open **http://localhost:8080**.
-
-**Demo login:** `demo` / `password123` (all 10 seeded users use `password123`: `demo`, `aruzhan`, `daniyar`, `madina`, `nursultan`, `aigerim`, `timur`, `dana`, `yerlan`, `saule`).
+Wait until the backend log shows `Started TengeTrackerApplication`, then open **http://localhost:8080** and click **Create a free account** (or **Sign up**) to register your own account.
 
 Stop with `Ctrl+C` and `docker compose down`. Data stays in the `postgres_data` volume.
 
@@ -129,6 +127,6 @@ Public pages: `/` (landing, uses public GET), `/catalog` (anyone can read catego
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:8080` | origins allowed to call the API directly |
 
 ## Troubleshooting
-- **Login fails for `demo` / tables missing:** the database volume is from the midterm. Run `docker compose down -v && docker compose up --build`.
+- **Signup/login fails / tables missing:** the database volume is from an older schema. Run `docker compose down -v && docker compose up --build`.
 - **Port already in use:** change `APP_PORT`, `FRONTEND_PORT` or `DB_EXPOSE_PORT` in `.env`.
 - **Frontend shows "Cannot reach the server":** the backend is still starting; wait for `Started TengeTrackerApplication`.

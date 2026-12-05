@@ -1,5 +1,6 @@
 package com.tengetracker.service;
 
+import com.tengetracker.dto.PagedResponse;
 import com.tengetracker.dto.patch.TransactionPatchRequest;
 import com.tengetracker.exception.BadRequestException;
 import com.tengetracker.exception.ForbiddenException;
@@ -12,11 +13,19 @@ import com.tengetracker.repository.AccountRepository;
 import com.tengetracker.repository.CategoryRepository;
 import com.tengetracker.repository.TagRepository;
 import com.tengetracker.repository.TransactionRepository;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -31,6 +40,7 @@ import java.util.Set;
 public class TransactionService {
 
     private static final Set<String> VALID_TYPES = Set.of("INCOME", "EXPENSE", "TRANSFER");
+    private static final Set<String> VALID_SORT_FIELDS = Set.of("date", "amount", "type", "description", "id");
 
     private final TransactionRepository transactionRepository;
     private final AccountRepository accountRepository;
@@ -38,7 +48,17 @@ public class TransactionService {
     private final TagRepository tagRepository;
     private final AccountService accountService;
 
-    public List<Transaction> getAllTransactions(LocalDate startDate, LocalDate endDate, String type, Long userId) {
+    public PagedResponse<Transaction> getAllTransactions(
+            LocalDate startDate,
+            LocalDate endDate,
+            String type,
+            Long tagId,
+            String search,
+            String sortBy,
+            String sortDir,
+            int page,
+            int size,
+            Long userId) {
         if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
             throw new BadRequestException("startDate must not be after endDate");
         }
@@ -49,12 +69,66 @@ public class TransactionService {
                 throw new BadRequestException("Invalid transaction type: " + type);
             }
         }
+        String sortField = (sortBy == null || sortBy.isBlank()) ? "date" : sortBy.trim();
+        if (!VALID_SORT_FIELDS.contains(sortField)) {
+            throw new BadRequestException("Invalid sortBy field: " + sortBy + ". Allowed: " + VALID_SORT_FIELDS);
+        }
+        String directionStr = (sortDir == null || sortDir.isBlank()) ? "desc" : sortDir.trim().toLowerCase();
+        if (!directionStr.equals("asc") && !directionStr.equals("desc")) {
+            throw new BadRequestException("Invalid sortDir: " + sortDir + ". Allowed: asc, desc");
+        }
+        if (page < 0) {
+            throw new BadRequestException("page must be >= 0");
+        }
+        if (size < 1 || size > 100) {
+            throw new BadRequestException("size must be between 1 and 100");
+        }
+
+        Sort.Direction direction = directionStr.equals("asc") ? Sort.Direction.ASC : Sort.Direction.DESC;
+        Sort sort = sortField.equals("id")
+                ? Sort.by(direction, "id")
+                : Sort.by(direction, sortField).and(Sort.by(Sort.Direction.DESC, "id"));
+
         final String typeFilter = filterType;
-        return transactionRepository.findByAccount_UserIdOrderByDateDescIdDesc(userId).stream()
-                .filter(t -> startDate == null || !t.getDate().isBefore(startDate))
-                .filter(t -> endDate == null || !t.getDate().isAfter(endDate))
-                .filter(t -> typeFilter == null || t.getType().equals(typeFilter))
-                .toList();
+        final String searchQuery = (search == null || search.isBlank()) ? null : search.trim().toLowerCase();
+
+        Specification<Transaction> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("account").get("userId"), userId));
+
+            if (startDate != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("date"), startDate));
+            }
+            if (endDate != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("date"), endDate));
+            }
+            if (typeFilter != null) {
+                predicates.add(cb.equal(root.get("type"), typeFilter));
+            }
+            if (tagId != null) {
+                Subquery<Long> tagSubquery = query.subquery(Long.class);
+                Root<Transaction> subRoot = tagSubquery.from(Transaction.class);
+                tagSubquery.select(subRoot.get("id"))
+                        .where(cb.equal(subRoot.join("tags").get("id"), tagId));
+                predicates.add(root.get("id").in(tagSubquery));
+            }
+            if (searchQuery != null) {
+                predicates.add(cb.like(cb.lower(cb.coalesce(root.get("description"), "")), "%" + searchQuery + "%"));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Page<Transaction> result = transactionRepository.findAll(spec, PageRequest.of(page, size, sort));
+        return new PagedResponse<>(
+                result.getContent(),
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages(),
+                result.isFirst(),
+                result.isLast()
+        );
     }
 
     /** 404 if missing, 403 if the transaction's account belongs to someone else. */

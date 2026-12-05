@@ -205,3 +205,8 @@ input[type='color'] { padding: 0.15rem; width: 44px; height: 38px; }
 .form__row > label { min-width: 0; }
 label > input:not([type='color']), label > select, label > textarea { width: 100%; }
 label > .input--short { width: auto; }
+
+.toolbar__controls { display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center; width: 100%; }
+.toolbar__search { flex: 1 1 200px; min-width: 180px; }
+.pagination { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; padding: 0.85rem 1.15rem; }
+.pagination__controls { display: flex; align-items: center; gap: 0.5rem; }

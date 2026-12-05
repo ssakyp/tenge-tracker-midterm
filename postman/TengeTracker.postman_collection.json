@@ -1743,7 +1743,12 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('3 transactions', () => pm.expect(pm.response.json().length).to.eql(3));"
+                  "pm.test('3 transactions', () => pm.expect(pm.response.json().content.length).to.eql(3));",
+                  "pm.test('Has pagination metadata', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.totalElements).to.eql(3);",
+                  "  pm.expect(body.page).to.eql(0);",
+                  "});"
                 ]
               }
             }
@@ -1759,6 +1764,47 @@
               "path": [
                 "api",
                 "transactions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Search, filter, sort and paginate transactions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Filtered paged response', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.content).to.be.an('array');",
+                  "  pm.expect(body.size).to.eql(5);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/transactions?type=EXPENSE&search=magnum&sortBy=amount&sortDir=asc&page=0&size=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "transactions"
+              ],
+              "query": [
+                { "key": "type", "value": "EXPENSE" },
+                { "key": "search", "value": "magnum" },
+                { "key": "sortBy", "value": "amount" },
+                { "key": "sortDir", "value": "asc" },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "5" }
               ]
             }
           }

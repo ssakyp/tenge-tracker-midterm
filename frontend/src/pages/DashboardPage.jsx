@@ -1,5 +1,9 @@
 import { Link } from 'react-router-dom';
-import { api } from '../api/client';
+import { accountsService } from '../api/accountsService';
+import { budgetsService } from '../api/budgetsService';
+import { catalogService } from '../api/catalogService';
+import { summaryService } from '../api/summaryService';
+import { transactionsService } from '../api/transactionsService';
 import { useApi } from '../api/useApi';
 import { useAuth } from '../auth/AuthContext';
 import ErrorMessage from '../components/ErrorMessage';
@@ -13,15 +17,15 @@ export default function DashboardPage() {
   const currency = user.profile?.preferredCurrency || 'KZT';
 
   const { data, loading, error, reload } = useApi(async (signal) => {
-    const [summary, accounts, transactions, budgets, categories] = await Promise.all([
-      api.get(`/summary?startDate=${range.start}&endDate=${range.end}`, { signal }),
-      api.get('/accounts', { signal }),
-      api.get('/transactions', { signal }),
-      api.get(`/budgets?month=${range.month}&year=${range.year}`, { signal }),
-      api.get('/categories', { signal }),
+    const [summary, accounts, txPage, budgets, categories] = await Promise.all([
+      summaryService.getSummary(range.start, range.end, { signal }),
+      accountsService.list({ signal }),
+      transactionsService.list({ page: 0, size: 6, sortBy: 'date', sortDir: 'desc' }, { signal }),
+      budgetsService.list({ month: range.month, year: range.year }, { signal }),
+      catalogService.listCategories({ signal }),
     ]);
-    const statuses = await Promise.all(budgets.map((b) => api.get(`/budgets/${b.id}/status`, { signal })));
-    return { summary, accounts, transactions: transactions.slice(0, 6), statuses, categories };
+    const statuses = await Promise.all(budgets.map((b) => budgetsService.getStatus(b.id, { signal })));
+    return { summary, accounts, transactions: txPage.content, statuses, categories };
   });
 
   if (loading && !data) return <Spinner label="Loading your dashboard…" />;

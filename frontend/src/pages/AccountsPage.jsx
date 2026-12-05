@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { api } from '../api/client';
+import { accountsService } from '../api/accountsService';
 import { useApi } from '../api/useApi';
 import ErrorMessage, { SuccessMessage } from '../components/ErrorMessage';
 import Spinner from '../components/Spinner';
 import { formatMoney } from '../components/format';
 
 export default function AccountsPage() {
-  const { data: accounts, loading, error, reload } = useApi((signal) => api.get('/accounts', { signal }));
+  const { data: accounts, loading, error, reload } = useApi((signal) => accountsService.list({ signal }));
   const [form, setForm] = useState({ name: '', balance: '', currency: 'KZT' });
   const [editing, setEditing] = useState(null); // { id, name, currency }
   const [busy, setBusy] = useState(false);
@@ -31,7 +31,7 @@ export default function AccountsPage() {
   const create = (e) => {
     e.preventDefault();
     run(async () => {
-      await api.post('/accounts', {
+      await accountsService.create({
         name: form.name.trim(),
         balance: form.balance === '' ? 0 : Number(form.balance),
         currency: form.currency.toUpperCase(),
@@ -44,14 +44,14 @@ export default function AccountsPage() {
   const saveEdit = (e) => {
     e.preventDefault();
     run(async () => {
-      await api.patch(`/accounts/${editing.id}`, { name: editing.name.trim(), currency: editing.currency.toUpperCase() });
+      await accountsService.patch(editing.id, { name: editing.name.trim(), currency: editing.currency.toUpperCase() });
       setEditing(null);
     }, 'Account updated.');
   };
 
   const remove = (account) => {
     if (!window.confirm(`Delete account "${account.name}"?`)) return;
-    run(() => api.del(`/accounts/${account.id}`), 'Account deleted.');
+    run(() => accountsService.remove(account.id), 'Account deleted.');
   };
 
   if (loading && !accounts) return <Spinner label="Loading accounts…" />;

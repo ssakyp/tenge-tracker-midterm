@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { api } from '../api/client';
+import { budgetsService } from '../api/budgetsService';
+import { catalogService } from '../api/catalogService';
 import { useApi } from '../api/useApi';
 import { useAuth } from '../auth/AuthContext';
 import BudgetBar from '../components/BudgetBar';
@@ -14,10 +15,10 @@ export default function BudgetsPage() {
 
   const { data, loading, error, reload } = useApi(async (signal) => {
     const [budgets, categories] = await Promise.all([
-      api.get('/budgets', { signal }),
-      api.get('/categories', { signal }),
+      budgetsService.list({}, { signal }),
+      catalogService.listCategories({ signal }),
     ]);
-    const statuses = await Promise.all(budgets.map((b) => api.get(`/budgets/${b.id}/status`, { signal })));
+    const statuses = await Promise.all(budgets.map((b) => budgetsService.getStatus(b.id, { signal })));
     return { budgets, categories, statusById: Object.fromEntries(statuses.map((s) => [s.budgetId, s])) };
   });
 
@@ -52,7 +53,7 @@ export default function BudgetsPage() {
   const create = (e) => {
     e.preventDefault();
     run(async () => {
-      await api.post('/budgets', {
+      await budgetsService.create({
         categoryId: Number(form.categoryId),
         limitAmount: Number(form.limitAmount),
         month: Number(form.month),
@@ -65,14 +66,14 @@ export default function BudgetsPage() {
   const saveLimit = (e) => {
     e.preventDefault();
     run(async () => {
-      await api.patch(`/budgets/${editing.id}`, { limitAmount: Number(editing.limitAmount) });
+      await budgetsService.patch(editing.id, { limitAmount: Number(editing.limitAmount) });
       setEditing(null);
     }, 'Limit updated.');
   };
 
   const remove = (b) => {
     if (!window.confirm(`Delete the ${categoryName(b.categoryId)} budget for ${MONTHS[b.month - 1]} ${b.year}?`)) return;
-    run(() => api.del(`/budgets/${b.id}`), 'Budget deleted.');
+    run(() => budgetsService.remove(b.id), 'Budget deleted.');
   };
 
   return (

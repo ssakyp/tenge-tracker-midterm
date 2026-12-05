@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { api, setUnauthorizedHandler } from '../api/client';
+import { authService } from '../api/authService';
+import { setUnauthorizedHandler } from '../api/client';
 import { clearToken, getToken, isTokenExpired, msUntilExpiry, saveToken } from './token';
 
 const AuthContext = createContext(null);
@@ -65,7 +66,7 @@ export function AuthProvider({ children }) {
         return;
       }
       try {
-        const me = await api.get('/users/me');
+        const me = await authService.getMe();
         if (!cancelled) setUser(me);
       } catch (err) {
         if (!cancelled && err.status !== 401) {
@@ -83,37 +84,37 @@ export function AuthProvider({ children }) {
   }, [logout]);
 
   const login = useCallback(async (username, password) => {
-    const res = await api.post('/auth/login', { username, password }, { auth: false });
+    const res = await authService.login(username, password);
     startSession(res);
     return res.user;
   }, [startSession]);
 
   const signup = useCallback(async (form) => {
-    const res = await api.post('/auth/signup', form, { auth: false });
+    const res = await authService.signup(form);
     startSession(res);
     return res.user;
   }, [startSession]);
 
   const refreshUser = useCallback(async () => {
-    const me = await api.get('/users/me');
+    const me = await authService.getMe();
     setUser(me);
     return me;
   }, []);
 
   const updateUsername = useCallback(async (username) => {
-    const res = await api.patch('/users/me', { username });
+    const res = await authService.updateUsername(username);
     startSession(res);
     return res.user;
   }, [startSession]);
 
   const changePassword = useCallback(async (currentPassword, newPassword) => {
-    const res = await api.put('/users/me/password', { currentPassword, newPassword });
+    const res = await authService.changePassword(currentPassword, newPassword);
     startSession(res); // old tokens are now revoked server-side; keep the new one
     return res.user;
   }, [startSession]);
 
   const updateProfile = useCallback(async (profile) => {
-    const me = await api.put('/users/me/profile', profile);
+    const me = await authService.updateProfile(profile);
     setUser(me);
     return me;
   }, []);

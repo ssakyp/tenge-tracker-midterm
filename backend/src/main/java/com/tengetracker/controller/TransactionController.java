@@ -1,5 +1,6 @@
 package com.tengetracker.controller;
 
+import com.tengetracker.dto.PagedResponse;
 import com.tengetracker.dto.patch.TransactionPatchRequest;
 import com.tengetracker.model.Transaction;
 import com.tengetracker.security.AuthUser;
@@ -29,13 +30,20 @@ public class TransactionController {
     private final TransactionService transactionService;
 
     @GetMapping
-    @Operation(summary = "List my transactions", description = "Newest first. Optional filters: startDate, endDate (YYYY-MM-DD) and type.")
-    public List<Transaction> getAllTransactions(
+    @Operation(summary = "List my transactions", description = "Supports filtering (startDate, endDate, type, tagId), search (description), sorting (sortBy, sortDir), and pagination (page, size).")
+    public PagedResponse<Transaction> getAllTransactions(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(required = false) String type,
+            @RequestParam(required = false) Long tagId,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "date") String sortBy,
+            @RequestParam(defaultValue = "desc") String sortDir,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
             @Parameter(hidden = true) @AuthenticationPrincipal AuthUser me) {
-        return transactionService.getAllTransactions(startDate, endDate, type, me.id());
+        return transactionService.getAllTransactions(
+                startDate, endDate, type, tagId, search, sortBy, sortDir, page, size, me.id());
     }
 
     @GetMapping("/{id}")

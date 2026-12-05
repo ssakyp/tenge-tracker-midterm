@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { api } from '../api/client';
+import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { accountsService } from '../api/accountsService';
+import { catalogService } from '../api/catalogService';
+import { transactionsService } from '../api/transactionsService';
 import { useApi } from '../api/useApi';
 import ErrorMessage, { SuccessMessage } from '../components/ErrorMessage';
 import Modal from '../components/Modal';
@@ -9,42 +11,94 @@ import TagChip from '../components/TagChip';
 import { formatDate, formatMoney, todayIso } from '../components/format';
 
 const TYPES = ['EXPENSE', 'INCOME', 'TRANSFER'];
+const SORT_FIELDS = [
+  { value: 'date', label: 'Date' },
+  { value: 'amount', label: 'Amount' },
+  { value: 'type', label: 'Type' },
+  { value: 'description', label: 'Description' },
+];
+const PAGE_SIZES = [10, 20, 50];
 
 /**
  * Main protected feature: full CRUD for the user's transactions.
- * GET /transactions, POST /transactions, PUT /transactions/{id}, DELETE /transactions/{id}
+ * Filtering, search, sorting, and pagination are synced with URL query parameters
+ * and executed on the backend API.
  */
 export default function TransactionsPage() {
-  const [typeFilter, setTypeFilter] = useState('');
-  const [tagFilter, setTagFilter] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const typeFilter = searchParams.get('type') || '';
+  const tagFilter = searchParams.get('tagId') ? Number(searchParams.get('tagId')) : null;
+  const searchFilter = searchParams.get('search') || '';
+  const startDate = searchParams.get('startDate') || '';
+  const endDate = searchParams.get('endDate') || '';
+  const sortBy = searchParams.get('sortBy') || 'date';
+  const sortDir = searchParams.get('sortDir') || 'desc';
+  const page = Math.max(0, Number(searchParams.get('page') || 0));
+  const size = PAGE_SIZES.includes(Number(searchParams.get('size'))) ? Number(searchParams.get('size')) : 10;
+
+  const [searchDraft, setSearchDraft] = useState(searchFilter);
   const [editing, setEditing] = useState(null); // null | 'new' | transaction
   const [notice, setNotice] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
 
-  const { data, loading, error, reload } = useApi(async (signal) => {
-    const [transactions, accounts, categories, tags] = await Promise.all([
-      api.get('/transactions', { signal }),
-      api.get('/accounts', { signal }),
-      api.get('/categories', { signal }),
-      api.get('/tags', { signal }),
-    ]);
-    return { transactions, accounts, categories, tags };
-  });
+  const updateParams = (updates, resetPage = true) => {
+    const next = new URLSearchParams(searchParams);
+    Object.entries(updates).forEach(([key, value]) => {
+      if (value === undefined || value === null || value === '') {
+        next.delete(key);
+      } else {
+        next.set(key, String(value));
+      }
+    });
+    if (resetPage && updates.page === undefined) {
+      next.delete('page');
+    }
+    setSearchParams(next, { replace: true });
+  };
 
-  const visible = useMemo(() => {
-    if (!data) return [];
-    return data.transactions
-      .filter((t) => !typeFilter || t.type === typeFilter)
-      .filter((t) => !tagFilter || t.tags.some((tag) => tag.id === tagFilter));
-  }, [data, typeFilter, tagFilter]);
+  const { data, loading, error, reload } = useApi(async (signal) => {
+    const [txPage, accounts, categories, tags] = await Promise.all([
+      transactionsService.list(
+        {
+          type: typeFilter || undefined,
+          tagId: tagFilter || undefined,
+          search: searchFilter || undefined,
+          startDate: startDate || undefined,
+          endDate: endDate || undefined,
+          sortBy,
+          sortDir,
+          page,
+          size,
+        },
+        { signal }
+      ),
+      accountsService.list({ signal }),
+      catalogService.listCategories({ signal }),
+      catalogService.listTags({ signal }),
+    ]);
+    return { txPage, accounts, categories, tags };
+  }, [typeFilter, tagFilter, searchFilter, startDate, endDate, sortBy, sortDir, page, size]);
 
   if (loading && !data) return <Spinner label="Loading transactions…" />;
   if (error && !data) return <ErrorMessage error={error} onRetry={reload} />;
 
-  const { accounts, categories, tags } = data;
+  const { txPage, accounts, categories, tags } = data;
+  const transactions = txPage.content;
   const accountById = (id) => accounts.find((a) => a.id === id);
   const categoryById = (id) => categories.find((c) => c.id === id);
+
+  const hasActiveFilters = Boolean(typeFilter || tagFilter || searchFilter || startDate || endDate);
+
+  const clearFilters = () => {
+    setSearchDraft('');
+    setSearchParams({}, { replace: true });
+  };
+
+  const submitSearch = (e) => {
+    e.preventDefault();
+    updateParams({ search: searchDraft.trim() });
+  };
 
   const onSaved = async (message) => {
     setEditing(null);
@@ -59,7 +113,7 @@ export default function TransactionsPage() {
     setActionError(null);
     setNotice(null);
     try {
-      await api.del(`/transactions/${t.id}`);
+      await transactionsService.remove(t.id);
       setNotice('Transaction deleted and balances restored.');
       await reload();
     } catch (err) {
@@ -89,68 +143,166 @@ export default function TransactionsPage() {
       <ErrorMessage error={error} onRetry={reload} />
 
       <div className="toolbar card">
-        <div className="segmented" role="group" aria-label="Filter by type">
-          {['', ...TYPES].map((t) => (
-            <button key={t || 'all'} type="button" className={typeFilter === t ? 'active' : ''} onClick={() => setTypeFilter(t)}>
-              {t ? t.charAt(0) + t.slice(1).toLowerCase() : 'All'}
+        <div className="toolbar__controls">
+          <div className="segmented" role="group" aria-label="Filter by type">
+            {['', ...TYPES].map((t) => (
+              <button
+                key={t || 'all'}
+                type="button"
+                className={typeFilter === t ? 'active' : ''}
+                onClick={() => updateParams({ type: t })}
+              >
+                {t ? t.charAt(0) + t.slice(1).toLowerCase() : 'All'}
+              </button>
+            ))}
+          </div>
+
+          <form className="inline-form toolbar__search" onSubmit={submitSearch}>
+            <input
+              type="search"
+              placeholder="Search description…"
+              value={searchDraft}
+              onChange={(e) => setSearchDraft(e.target.value)}
+              aria-label="Search transactions"
+            />
+            <button type="submit" className="btn btn--ghost btn--sm">Search</button>
+          </form>
+
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => updateParams({ startDate: e.target.value })}
+            aria-label="Start date"
+            title="From date"
+          />
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => updateParams({ endDate: e.target.value })}
+            aria-label="End date"
+            title="To date"
+          />
+
+          <select
+            value={sortBy}
+            onChange={(e) => updateParams({ sortBy: e.target.value })}
+            aria-label="Sort by"
+          >
+            {SORT_FIELDS.map((f) => (
+              <option key={f.value} value={f.value}>Sort: {f.label}</option>
+            ))}
+          </select>
+
+          <select
+            value={sortDir}
+            onChange={(e) => updateParams({ sortDir: e.target.value })}
+            aria-label="Sort direction"
+          >
+            <option value="desc">Newest / High</option>
+            <option value="asc">Oldest / Low</option>
+          </select>
+
+          {hasActiveFilters && (
+            <button type="button" className="btn btn--ghost btn--sm" onClick={clearFilters}>
+              Clear
             </button>
-          ))}
+          )}
         </div>
+
         <div className="tag-list">
           {tags.map((tag) => (
-            <TagChip key={tag.id} tag={tag} selected={tagFilter === tag.id}
-              onClick={() => setTagFilter(tagFilter === tag.id ? null : tag.id)} />
+            <TagChip
+              key={tag.id}
+              tag={tag}
+              selected={tagFilter === tag.id}
+              onClick={() => updateParams({ tagId: tagFilter === tag.id ? '' : tag.id })}
+            />
           ))}
         </div>
         {loading && <Spinner small label="Refreshing" />}
       </div>
 
-      {visible.length === 0 ? (
+      {transactions.length === 0 ? (
         <div className="empty card"><p>No transactions match.</p></div>
       ) : (
-        <div className="card table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Description</th>
-                <th>Account</th>
-                <th>Category</th>
-                <th>Tags</th>
-                <th className="right">Amount</th>
-                <th aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((t) => {
-                const account = accountById(t.accountId);
-                const target = t.targetAccountId ? accountById(t.targetAccountId) : null;
-                return (
-                  <tr key={t.id}>
-                    <td className="nowrap">{formatDate(t.date)}</td>
-                    <td>{t.description || <span className="muted">—</span>}</td>
-                    <td>
-                      {account?.name ?? `#${t.accountId}`}
-                      {target && <span className="muted"> → {target.name}</span>}
-                    </td>
-                    <td>{t.categoryId ? categoryById(t.categoryId)?.name : <span className="badge badge--transfer">TRANSFER</span>}</td>
-                    <td><div className="tag-list">{t.tags.map((tag) => <TagChip key={tag.id} tag={tag} />)}</div></td>
-                    <td className={`right nowrap amount amount--${t.type.toLowerCase()}`}>
-                      {t.type === 'EXPENSE' ? '−' : t.type === 'INCOME' ? '+' : ''}
-                      {formatMoney(t.amount, account?.currency || 'KZT')}
-                    </td>
-                    <td className="nowrap right">
-                      <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEditing(t)}>Edit</button>
-                      <button type="button" className="btn btn--danger btn--sm" onClick={() => remove(t)} disabled={deletingId === t.id}>
-                        {deletingId === t.id ? '…' : 'Delete'}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div className="card table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Description</th>
+                  <th>Account</th>
+                  <th>Category</th>
+                  <th>Tags</th>
+                  <th className="right">Amount</th>
+                  <th aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {transactions.map((t) => {
+                  const account = accountById(t.accountId);
+                  const target = t.targetAccountId ? accountById(t.targetAccountId) : null;
+                  return (
+                    <tr key={t.id}>
+                      <td className="nowrap">{formatDate(t.date)}</td>
+                      <td>{t.description || <span className="muted">—</span>}</td>
+                      <td>
+                        {account?.name ?? `#${t.accountId}`}
+                        {target && <span className="muted"> → {target.name}</span>}
+                      </td>
+                      <td>{t.categoryId ? categoryById(t.categoryId)?.name : <span className="badge badge--transfer">TRANSFER</span>}</td>
+                      <td><div className="tag-list">{t.tags.map((tag) => <TagChip key={tag.id} tag={tag} />)}</div></td>
+                      <td className={`right nowrap amount amount--${t.type.toLowerCase()}`}>
+                        {t.type === 'EXPENSE' ? '−' : t.type === 'INCOME' ? '+' : ''}
+                        {formatMoney(t.amount, account?.currency || 'KZT')}
+                      </td>
+                      <td className="nowrap right">
+                        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEditing(t)}>Edit</button>
+                        <button type="button" className="btn btn--danger btn--sm" onClick={() => remove(t)} disabled={deletingId === t.id}>
+                          {deletingId === t.id ? '…' : 'Delete'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="card pagination">
+            <span className="muted">
+              Page {txPage.page + 1} of {Math.max(1, txPage.totalPages)} ({txPage.totalElements} total)
+            </span>
+            <div className="pagination__controls">
+              <select
+                value={size}
+                onChange={(e) => updateParams({ size: e.target.value })}
+                aria-label="Rows per page"
+              >
+                {PAGE_SIZES.map((s) => (
+                  <option key={s} value={s}>{s} / page</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                disabled={txPage.first}
+                onClick={() => updateParams({ page: txPage.page - 1 }, false)}
+              >
+                ← Prev
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                disabled={txPage.last || txPage.totalPages === 0}
+                onClick={() => updateParams({ page: txPage.page + 1 }, false)}
+              >
+                Next →
+              </button>
+            </div>
+          </div>
+        </>
       )}
 
       {editing && (
@@ -186,7 +338,6 @@ function TransactionForm({ initial, accounts, categories, tags, onCancel, onSave
   const isTransfer = form.type === 'TRANSFER';
 
   const changeType = (type) => {
-    // a category of the wrong type would be rejected by the API, so reset it
     setForm({ ...form, type, categoryId: '', targetAccountId: type === 'TRANSFER' ? form.targetAccountId : '' });
   };
 
@@ -211,10 +362,10 @@ function TransactionForm({ initial, accounts, categories, tags, onCancel, onSave
     };
     try {
       if (initial) {
-        await api.put(`/transactions/${initial.id}`, body);
+        await transactionsService.update(initial.id, body);
         await onSaved('Transaction updated.');
       } else {
-        await api.post('/transactions', body);
+        await transactionsService.create(body);
         await onSaved('Transaction added.');
       }
     } catch (err) {

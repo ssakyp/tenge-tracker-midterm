@@ -77,4 +77,60 @@ class TengeTrackerApplicationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("alice_test"));
     }
+
+    @Test
+    void transactionFilterSearchSortAndPagination() throws Exception {
+        String token = signup("filter_test_user");
+        String accBody = mvc.perform(post("/api/accounts").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Main\",\"balance\":10000,\"currency\":\"KZT\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Integer accountId = JsonPath.read(accBody, "$.id");
+
+        mvc.perform(post("/api/transactions").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"accountId\":" + accountId + ",\"amount\":500,\"type\":\"EXPENSE\",\"description\":\"Coffee at CoffeeBoom\",\"date\":\"2026-10-01\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/transactions").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"accountId\":" + accountId + ",\"amount\":2500,\"type\":\"EXPENSE\",\"description\":\"Groceries at Magnum\",\"date\":\"2026-10-03\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/transactions").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"accountId\":" + accountId + ",\"amount\":15000,\"type\":\"INCOME\",\"description\":\"Freelance payout\",\"date\":\"2026-10-02\"}"))
+                .andExpect(status().isCreated());
+
+        // Search + type filter + sort + pagination
+        mvc.perform(get("/api/transactions")
+                        .param("type", "EXPENSE")
+                        .param("search", "magnum")
+                        .param("sortBy", "amount")
+                        .param("sortDir", "asc")
+                        .param("page", "0")
+                        .param("size", "1")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].description").value("Groceries at Magnum"));
+
+        // Pagination page 0 size 2 of 3 total
+        mvc.perform(get("/api/transactions")
+                        .param("sortBy", "amount")
+                        .param("sortDir", "asc")
+                        .param("page", "0")
+                        .param("size", "2")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].amount").value(500));
+
+        // Invalid sortBy returns 400
+        mvc.perform(get("/api/transactions")
+                        .param("sortBy", "invalidField")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
+    }
 }
