@@ -31,7 +31,6 @@ export default function LoginPage() {
   return (
     <div className="auth-card card">
       <h1>Log in</h1>
-      <p className="muted">Demo account: <code>demo</code> / <code>password123</code></p>
       {sessionMessage && <div className="alert alert--warning">{sessionMessage}</div>}
       {location.state?.from && !sessionMessage && (
         <div className="alert alert--warning">Please log in to open <code>{location.state.from}</code>.</div>
